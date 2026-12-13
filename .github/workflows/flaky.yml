@@ -1,0 +1,31 @@
+name: Find flaky tests
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  find-flaky-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+
+      - name: Test the tool itself
+        run: python -m unittest test_flaky
+
+      - name: Run the example tests 10 times
+        run: |
+          for i in $(seq 1 10); do
+            # some tests fail on purpose; a missing report still stops the step at "add"
+            pytest examples -q -p no:cacheprovider --junitxml=report$i.xml || true
+            python flaky.py add report$i.xml
+          done
+
+      - name: Report
+        run: |
+          python flaky.py report
+          { echo '```'; python flaky.py report; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
