@@ -39,6 +39,10 @@ class FlakyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def flaky(self):
+        """Only the flaky part of the report."""
+        return self.report().split("failed every time")[0]
+
     def git(self, *args):
         subprocess.run(
             ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
@@ -48,24 +52,24 @@ class FlakyTest(unittest.TestCase):
     def test_pass_and_fail_on_same_code_is_flaky(self):
         self.add(junit(1, a="pass", b="pass"))
         self.add(junit(2, a="failure", b="pass"))
-        out = self.report()
+        out = self.flaky()
         self.assertIn("t::a", out)
         self.assertNotIn("t::b", out)
 
     def test_error_counts_as_failure(self):
         self.add(junit(1, a="pass"))
         self.add(junit(2, a="error"))
-        self.assertIn("t::a", self.report())
+        self.assertIn("t::a", self.flaky())
 
     def test_change_between_code_versions_is_not_flaky(self):
         self.add(junit(1, a="pass"), tree="aaa")
         self.add(junit(2, a="failure"), tree="bbb")
-        self.assertNotIn("t::a", self.report())
+        self.assertNotIn("t::a", self.flaky())
 
     def test_skip_is_ignored(self):
         self.add(junit(1, a="skipped"))
         self.add(junit(2, a="failure"))
-        self.assertNotIn("t::a", self.report())
+        self.assertNotIn("t::a", self.flaky())
 
     def test_same_report_added_twice_counts_once(self):
         self.add(junit(1, a="pass"))
@@ -77,14 +81,26 @@ class FlakyTest(unittest.TestCase):
         twice = ('<testsuite><testcase classname="t" name="a"/>'
                  '<testcase classname="t" name="a"><error/></testcase></testsuite>')
         self.add(twice)
-        self.assertNotIn("t::a", self.report())
+        self.assertNotIn("t::a", self.flaky())
 
     def test_most_failures_listed_first(self):
         self.add(junit(1, a="pass", z="pass"))
         self.add(junit(2, a="failure", z="failure"))
         self.add(junit(3, a="pass", z="failure"))
-        out = self.report()
+        out = self.flaky()
         self.assertLess(out.index("t::z"), out.index("t::a"))
+
+    def test_failing_every_time_is_listed_apart_from_flaky(self):
+        self.add(junit(1, a="pass", z="failure"))
+        self.add(junit(2, a="failure", z="failure"))
+        out = self.report()
+        self.assertNotIn("t::z", self.flaky())
+        self.assertIn("t::z  2 failed / 2 runs", out.split("failed every time")[1])
+
+    def test_report_counts_runs_and_tests(self):
+        self.add(junit(1, a="pass", b="pass"))
+        self.add(junit(2, a="pass", c="pass"))
+        self.assertIn("2 run(s) saved, 3 different test(s)", self.report())
 
     def test_bad_input_is_refused(self):
         for content in ("not xml", "<html/>"):
@@ -101,7 +117,7 @@ class FlakyTest(unittest.TestCase):
         self.add(junit(1, a="pass"), tree=None)
         self.git("commit", "--allow-empty", "-m", "same code, new commit")
         self.add(junit(2, a="failure"), tree=None)
-        self.assertIn("t::a", self.report())
+        self.assertIn("t::a", self.flaky())
 
     def test_uncommitted_changes_are_refused(self):
         self.git("init")

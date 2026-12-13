@@ -30,7 +30,7 @@ jobs:
         # watchdog reruns tests marked flaky up to 3 times; leaving the plugin out shows every failure
         run: |
           grep -v '^flaky' watchdog/requirements-tests.txt > requirements.txt
-          pip install -e ./watchdog -r requirements.txt
+          pip install -e "./watchdog[watchmedo]" -r requirements.txt  # watchmedo extra brings PyYAML, needed by its command-line tests
 
       - name: Run watchdog's tests ${{ env.RUNS }} times
         run: |
@@ -45,13 +45,13 @@ jobs:
         run: |
           python flaky.py report
           {
-            echo "## Flaky tests found in $RUNS runs"
+            echo "## Results of $RUNS runs"
             echo '```'; python flaky.py report; echo '```'
             echo "## Tests watchdog already marks as flaky"
             echo '```'; awk '/mark\.flaky/{f=1} f && match($0,/def test_[a-z0-9_]*/){print substr($0,RSTART+4,RLENGTH-4); f=0}' watchdog/tests/*.py | sort -u; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: watchdog-reports

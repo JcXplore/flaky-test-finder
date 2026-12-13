@@ -68,11 +68,21 @@ def report(db):
         ORDER BY SUM(fails) DESC, COUNT(*) DESC, test
         """
     ).fetchall()
-    if not rows:
-        total = db.execute("SELECT COUNT(DISTINCT run) FROM results").fetchone()[0]
-        print(f"no flaky tests found in {total} saved run(s)")
+    print("flaky tests:" if rows else "no flaky tests found")
     for test, fails, runs, versions in rows:
         print(f"{test}  {fails} failed / {runs} runs, {versions} code version(s)")
+
+    # a test that never passes is not flaky, but often means a broken setup
+    always = db.execute(
+        "SELECT test, COUNT(*) FROM results GROUP BY test HAVING SUM(failed) = COUNT(*) ORDER BY COUNT(*) DESC, test"
+    ).fetchall()
+    if always:
+        print("failed every time (not flaky; check the test or your setup):")
+    for test, runs in always:
+        print(f"{test}  {runs} failed / {runs} runs")
+
+    runs, tests = db.execute("SELECT COUNT(DISTINCT run), COUNT(DISTINCT test) FROM results").fetchone()
+    print(f"{runs} run(s) saved, {tests} different test(s)")
 
 
 def main():
