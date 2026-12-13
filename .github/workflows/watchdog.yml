@@ -14,7 +14,7 @@ env:
 jobs:
   watchdog:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150  # one core is slower
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -32,12 +32,13 @@ jobs:
           grep -v '^flaky' watchdog/requirements-tests.txt > requirements.txt
           pip install -e "./watchdog[watchmedo]" -r requirements.txt  # watchmedo extra brings PyYAML, needed by its command-line tests
 
-      - name: Run watchdog's tests ${{ env.RUNS }} times
+      - name: Run watchdog's tests ${{ env.RUNS }} times on one CPU core
         run: |
           tree=$(git -C watchdog rev-parse 'HEAD^{tree}')
           for i in $(seq 1 "$RUNS"); do
             # some runs fail; a missing report still stops the step at "add"
-            (cd watchdog && python -m pytest -q -p no:cacheprovider --timeout=120 --junitxml="../report$i.xml" > /dev/null) || true
+            # one core, as in watchdog issue #823, where timing-sensitive tests failed on a 1-core VM
+            (cd watchdog && taskset -c 0 python -m pytest -q -p no:cacheprovider --timeout=120 --junitxml="../report$i.xml" > /dev/null) || true
             python flaky.py add --tree "$tree" "report$i.xml"
           done
 
@@ -45,7 +46,7 @@ jobs:
         run: |
           python flaky.py report
           {
-            echo "## Results of $RUNS runs"
+            echo "## Results of $RUNS runs on one CPU core"
             echo '```'; python flaky.py report; echo '```'
             echo "## Tests watchdog already marks as flaky"
             echo '```'; awk '/mark\.flaky/{f=1} f && match($0,/def test_[a-z0-9_]*/){print substr($0,RSTART+4,RLENGTH-4); f=0}' watchdog/tests/*.py | sort -u; echo '```'
