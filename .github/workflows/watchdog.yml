@@ -1,0 +1,58 @@
+name: Try on watchdog
+
+# Runs watchdog's own test suite many times and reports which tests are flaky.
+# Starts when this file changes, or by hand from the Actions tab.
+on:
+  push:
+    paths: [.github/workflows/watchdog.yml]
+  workflow_dispatch:
+
+env:
+  WATCHDOG_COMMIT: 83687ba379bb4c8283baf38e669bf1ac7fbfab78  # one fixed version, so every run tests identical code
+  RUNS: 20
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: gorakhargosh/watchdog
+          ref: ${{ env.WATCHDOG_COMMIT }}
+          path: watchdog
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install watchdog and its test tools, without its retry plugin
+        # watchdog reruns tests marked flaky up to 3 times; leaving the plugin out shows every failure
+        run: |
+          grep -v '^flaky' watchdog/requirements-tests.txt > requirements.txt
+          pip install -e ./watchdog -r requirements.txt
+
+      - name: Run watchdog's tests ${{ env.RUNS }} times
+        run: |
+          tree=$(git -C watchdog rev-parse 'HEAD^{tree}')
+          for i in $(seq 1 "$RUNS"); do
+            # some runs fail; a missing report still stops the step at "add"
+            (cd watchdog && python -m pytest -q -p no:cacheprovider --timeout=120 --junitxml="../report$i.xml" > /dev/null) || true
+            python flaky.py add --tree "$tree" "report$i.xml"
+          done
+
+      - name: Report
+        run: |
+          python flaky.py report
+          {
+            echo "## Flaky tests found in $RUNS runs"
+            echo '```'; python flaky.py report; echo '```'
+            echo "## Tests watchdog already marks as flaky"
+            echo '```'; awk '/mark\.flaky/{f=1} f && match($0,/def test_[a-z0-9_]*/){print substr($0,RSTART+4,RLENGTH-4); f=0}' watchdog/tests/*.py | sort -u; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: watchdog-reports
+          path: report*.xml

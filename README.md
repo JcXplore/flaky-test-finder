@@ -23,6 +23,8 @@ Results are saved in `flaky.db` in the current folder. "Identical code" means th
 
 [.github/workflows/flaky.yml](.github/workflows/flaky.yml) runs on every push: it tests the tool, runs the flaky tests in [examples/](examples/) 10 times, and writes the report to the run's summary page. To use it on your own tests, change `examples` to your test folder.
 
+[.github/workflows/watchdog.yml](.github/workflows/watchdog.yml) tries the tool on a real project: it runs the test suite of [watchdog](https://github.com/gorakhargosh/watchdog), at one fixed version, 20 times with its retry plugin left out, and compares what it finds with the tests watchdog already marks as flaky.
+
 ## Test the tool
 
     python -m unittest test_flaky
